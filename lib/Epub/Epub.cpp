@@ -20,6 +20,7 @@
 #include <string_view>
 #include <vector>
 
+#include "Epub/BookCacheHandover.h"
 #include "Epub/parsers/ContainerParser.h"
 #include "Epub/parsers/ContentOpfParser.h"
 #include "Epub/parsers/TocNavParser.h"
@@ -586,13 +587,14 @@ bool Epub::load(const bool buildIfMissing, const bool skipLoadingCss) {
     return false;
   }
 
+  // Cache doesn't exist or is invalid, build it
+  setupCacheDir();
+
   if (Txt::isTxtOrMd(filepath)) {
     return Txt::buildTxtCache(filepath, cachePath, bookMetadataCache);
   }
 
-  // Cache doesn't exist or is invalid, build it
   LOG_DBG("EBP", "Cache not found, building spine/TOC cache");
-  setupCacheDir();
 
   const uint32_t indexingStart = millis();
 
@@ -791,7 +793,11 @@ void Epub::setupCacheDir() const {
     return;
   }
 
-  Storage.mkdir(cachePath.c_str());
+  if (Storage.mkdir(cachePath.c_str())) {
+    // A new folder for this book: keep the reading position from its earlier
+    // folders (the file was replaced or edited) and remove them.
+    BookCacheHandover::adoptPrevious(cachePath);
+  }
 }
 
 const std::string& Epub::getCachePath() const { return cachePath; }
